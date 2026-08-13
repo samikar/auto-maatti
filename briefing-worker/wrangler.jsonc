@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "auto-maatti-briefings",
+  "main": "src/index.js",
+  "compatibility_date": "2026-08-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "vars": {
+    "OPENAI_TEXT_MODEL": "gpt-4o-mini",
+    "OPENAI_SPEECH_MODEL": "tts-1-hd",
+    "OPENAI_VOICE": "sage"
+  }
+}

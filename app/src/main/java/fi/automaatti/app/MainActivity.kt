@@ -14,11 +14,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.automaatti.app.location.PhoneLocationSource
@@ -35,6 +44,8 @@ import fi.automaatti.app.media.MediaSessionSource
 import fi.automaatti.app.model.limitLabel
 import fi.automaatti.app.model.secondaryCard
 import fi.automaatti.app.model.speedLabel
+import fi.automaatti.app.settings.AppLanguage
+import fi.automaatti.app.settings.AppSettings
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,10 +65,14 @@ private fun MainActivity.AppScreen(repository: fi.automaatti.app.data.DriveRepos
     ) { locationGranted = it[Manifest.permission.ACCESS_FINE_LOCATION] == true }
     val state by repository.state.collectAsStateWithLifecycle()
     val prefs = remember { getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
+    val appSettings = remember { AppSettings(this) }
     var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean("notifications", false)) }
     var weatherEnabled by remember { mutableStateOf(prefs.getBoolean("weather", true)) }
     var newsEnabled by remember { mutableStateOf(prefs.getBoolean("news", true)) }
     var camerasEnabled by remember { mutableStateOf(prefs.getBoolean("cameras", true)) }
+    var language by remember { mutableStateOf(appSettings.language) }
+    var briefingServerUrl by remember { mutableStateOf(appSettings.briefingServerUrl) }
+    var briefingAccessToken by remember { mutableStateOf(appSettings.briefingAccessToken) }
 
     DisposableEffect(locationGranted) {
         if (!locationGranted) return@DisposableEffect onDispose { }
@@ -68,7 +83,13 @@ private fun MainActivity.AppScreen(repository: fi.automaatti.app.data.DriveRepos
 
     Scaffold { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Auto Maatti", style = MaterialTheme.typography.headlineLarge)
@@ -106,6 +127,44 @@ private fun MainActivity.AppScreen(repository: fi.automaatti.app.data.DriveRepos
             SettingRow("Experimental speed cameras", camerasEnabled) {
                 camerasEnabled = it; prefs.edit().putBoolean("cameras", it).apply()
             }
+            Text("Spoken language", style = MaterialTheme.typography.titleMedium)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                AppLanguage.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = language == option,
+                        onClick = { language = option; appSettings.language = option },
+                        shape = SegmentedButtonDefaults.itemShape(index, AppLanguage.entries.size),
+                    ) {
+                        Text(when (option) {
+                            AppLanguage.AUTOMATIC -> "Auto"
+                            AppLanguage.FINNISH -> "Suomi"
+                            AppLanguage.ENGLISH -> "English"
+                        })
+                    }
+                }
+            }
+            Text("AI spoken briefings", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = briefingServerUrl,
+                onValueChange = { briefingServerUrl = it; appSettings.briefingServerUrl = it },
+                label = { Text("Backend URL") },
+                placeholder = { Text("https://your-worker.example.workers.dev") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = briefingAccessToken,
+                onValueChange = { briefingAccessToken = it; appSettings.briefingAccessToken = it },
+                label = { Text("Backend access token") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                if (appSettings.aiBriefingsConfigured) "Natural AI speech enabled; Android speech remains the fallback."
+                else "Add your private backend URL and access token to enable natural speech.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             Text(
                 "Notification bodies are never stored. Media metadata access uses the same system permission.",
                 style = MaterialTheme.typography.bodySmall,

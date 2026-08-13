@@ -33,5 +33,8 @@ class DriveRepository {
     }
     fun updateWeather(weather: WeatherInfo?) = mutableState.update { it.copy(weather = weather) }
     fun updateNews(news: NewsInfo?) = mutableState.update { it.copy(news = news) }
+    fun updateNewsStories(news: List<NewsInfo>) = mutableState.update {
+        it.copy(news = news.firstOrNull(), newsStories = news)
+    }
     fun updateCamera(camera: CameraInfo?) = mutableState.update { it.copy(camera = camera) }
 }

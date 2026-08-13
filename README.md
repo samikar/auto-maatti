@@ -12,6 +12,8 @@ Private, Finland-focused Android Auto driving dashboard prototype.
 - Android for Cars dashboard model showing speed, speed limit state, and one secondary card.
 - A `Drive info` car action opens the live rotating information panel from free drive.
 - FMI point weather forecasts, Yle top headlines, and nearby OSM speed-camera lookup.
+- Finnish, English, or automatic spoken-language selection on the phone.
+- Optional AI-cleaned news and weather audio through the deployable `briefing-worker`; Android TTS remains the fallback.
 - Eight-second rotation for normal cards, with nearby camera warnings taking priority.
 - Unit tests for safety-critical presentation rules.
 
@@ -28,3 +30,5 @@ For real-car testing, upload the signed bundle to Google Play Internal Testing o
 ## Important
 
 The current free-drive information dashboard is intended for private testing. It does not meet the public navigation-app requirement for turn-by-turn navigation. Speed and speed-limit information must always be treated as advisory.
+
+Never place an OpenAI API key in `gradle.properties`, Android resources, or the APK. Deploy the private proxy in [`briefing-worker`](briefing-worker/README.md) and enter only its URL and separate client access token in the phone settings.

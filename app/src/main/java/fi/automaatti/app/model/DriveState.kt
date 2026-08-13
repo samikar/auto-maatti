@@ -10,6 +10,7 @@ data class DriveState(
     val notifications: List<NotificationInfo> = emptyList(),
     val weather: WeatherInfo? = null,
     val news: NewsInfo? = null,
+    val newsStories: List<NewsInfo> = emptyList(),
     val camera: CameraInfo? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
@@ -32,6 +33,7 @@ data class WeatherInfo(
     val windMs: Int?,
     val forecastAtMillis: Long,
     val upcoming: List<WeatherPoint> = emptyList(),
+    val locationName: String? = null,
 )
 data class WeatherPoint(val temperatureC: Int, val windMs: Int?, val forecastAtMillis: Long)
 data class NewsInfo(
@@ -39,6 +41,7 @@ data class NewsInfo(
     val publishedAtMillis: Long?,
     val summary: String? = null,
     val articleText: String? = null,
+    val sourceUrl: String? = null,
 )
 data class CameraInfo(val distanceMeters: Int, val directionKnown: Boolean)
 

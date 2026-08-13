@@ -3,6 +3,7 @@ package fi.automaatti.app.network
 import android.content.Context
 import android.util.Log
 import android.text.Html
+import android.location.Geocoder
 import fi.automaatti.app.data.DriveRepository
 import fi.automaatti.app.model.CameraInfo
 import fi.automaatti.app.model.NewsInfo
@@ -10,6 +11,7 @@ import fi.automaatti.app.model.WeatherInfo
 import fi.automaatti.app.model.WeatherPoint
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -18,6 +20,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 class FinlandInformationSource(context: Context, private val repository: DriveRepository) {
+    private val applicationContext = context.applicationContext
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun refreshWeather(latitude: Double, longitude: Double) {
@@ -31,7 +34,7 @@ class FinlandInformationSource(context: Context, private val repository: DriveRe
     fun refreshNews() {
         if (preferences.getBoolean("news", true)) {
             runCatching { fetchNews() }
-                .onSuccess { repository.updateNews(it); Log.i(TAG, "Yle news refreshed") }
+                .onSuccess { repository.updateNewsStories(it); Log.i(TAG, "Yle news refreshed: ${it.size} stories") }
                 .onFailure { Log.w(TAG, "Yle news refresh failed", it) }
         } else repository.updateNews(null)
     }
@@ -75,20 +78,60 @@ class FinlandInformationSource(context: Context, private val repository: DriveRe
             values.temperature?.let { WeatherPoint(it.roundToInt(), values.wind?.roundToInt(), time) }
         }
         val current = points.firstOrNull() ?: error("FMI response had no temperature")
-        return WeatherInfo(current.temperatureC, current.windMs, current.forecastAtMillis, points.drop(1).take(4))
+        return WeatherInfo(
+            current.temperatureC,
+            current.windMs,
+            current.forecastAtMillis,
+            points.drop(1).take(4),
+            reverseGeocode(lat, lon),
+        )
     }
 
-    private fun fetchNews(): NewsInfo {
+    @Suppress("DEPRECATION")
+    private fun reverseGeocode(lat: Double, lon: Double): String? {
+        if (!Geocoder.isPresent()) return null
+        val languageTag = fi.automaatti.app.settings.AppSettings(applicationContext).language.resolved().tag
+        return runCatching {
+            Geocoder(applicationContext, Locale.forLanguageTag(languageTag))
+                .getFromLocation(lat, lon, 1)
+                ?.firstOrNull()
+                ?.let { address ->
+                    address.locality ?: address.subAdminArea ?: address.adminArea ?: address.featureName
+                }
+                ?.trim()
+                ?.takeIf(String::isNotBlank)
+        }.getOrNull()
+    }
+
+    private fun fetchNews(): List<NewsInfo> {
         val document = xml("https://feeds.yle.fi/uutiset/v1/majorHeadlines/YLE_UUTISET.rss")
-        val item = requireNotNull(document.getElementsByTagName("item").item(0)) { "Yle feed was empty" }
-        fun field(name: String): String? = item.childNodes.let { nodes ->
-            (0 until nodes.length).asSequence().map { nodes.item(it) }
-                .firstOrNull { it.nodeName == name }?.textContent?.trim()
-        }
-        val title = requireNotNull(field("title")) { "Yle item had no title" }
-        val summary = field("description")
-        val articleText = field("link")?.let { runCatching { fetchArticleText(it) }.getOrNull() }
-        return NewsInfo(title, null, summary, articleText)
+        val items = document.getElementsByTagName("item")
+        require(items.length > 0) { "Yle feed was empty" }
+        return (0 until minOf(items.length, 30)).mapNotNull { index ->
+            val item = items.item(index)
+            fun field(name: String): String? = item.childNodes.let { nodes ->
+                (0 until nodes.length).asSequence().map { nodes.item(it) }
+                    .firstOrNull { it.nodeName == name }?.textContent?.trim()
+            }
+            val title = field("title") ?: return@mapNotNull null
+            val categories = item.childNodes.let { nodes ->
+                (0 until nodes.length).asSequence()
+                    .map { nodes.item(it) }
+                    .filter { it.nodeName == "category" }
+                    .map { it.textContent.trim() }
+                    .toList()
+            }
+            if (isSportsStory(title, categories)) return@mapNotNull null
+            val summary = field("description")
+            val sourceUrl = field("link")
+            val articleText = sourceUrl?.let { runCatching { fetchArticleText(it) }.getOrNull() }
+            NewsInfo(title, null, summary, articleText, sourceUrl)
+        }.take(8)
+    }
+
+    private fun isSportsStory(title: String, categories: List<String>): Boolean {
+        val text = (categories + title).joinToString(" ").lowercase(Locale.ROOT)
+        return SPORTS_TERMS.any { term -> Regex("(^|\\W)${Regex.escape(term)}(\\W|$)").containsMatchIn(text) }
     }
 
     private fun fetchArticleText(url: String): String {
@@ -169,5 +212,9 @@ class FinlandInformationSource(context: Context, private val repository: DriveRe
 
     private companion object {
         const val TAG = "AutoMaattiInfo"
+        val SPORTS_TERMS = listOf(
+            "urheilu", "sport", "sports", "jalkapallo", "football", "soccer", "jääkiekko", "hockey",
+            "formula", "ralli", "tennis", "koripallo", "basketball", "hiihto", "yleisurheilu",
+        )
     }
 }
