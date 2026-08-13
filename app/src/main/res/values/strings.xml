@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Auto Maatti</string>
+    <string name="notification_access_label">Auto Maatti notification access</string>
+</resources>
